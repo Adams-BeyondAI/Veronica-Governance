@@ -1,0 +1,254 @@
+// Veronica governance - Cedar schema
+// Principals: Human (Tony Stark) and System (Veronica_Core_OS).
+// Cedar only allows or denies. The system layer explains the reason to Tony.
+
+namespace Veronica {
+
+  // ---- Principals ----
+  entity Human;
+  entity System;
+
+  // ---- Resources ----
+  entity Zone;
+  entity Scanner;
+  entity ContainmentCage;
+  entity Hulkbuster;
+  entity Satellite;
+  entity SparePart;
+  entity PodFleet;
+  entity Weapon;
+
+  // ===== 1. Tracking (System acts on its own) =====
+  // gamma_spectral_signature: 0.0 to 1.0. The three actions share the same conditions.
+  action confirm_hulk_presence appliesTo {
+    principal: System,
+    resource: Zone,
+    context: {
+        gamma_spectral_signature: decimal,
+        hulk_is_there: Bool,
+        civilian_privacy_filter: Bool
+      }
+  };
+
+  action search_hulk appliesTo {
+    principal: System,
+    resource: Zone,
+    context: {
+        gamma_spectral_signature: decimal,
+        hulk_is_there: Bool,
+        civilian_privacy_filter: Bool
+      }
+  };
+
+  action prepare_tracking appliesTo {
+    principal: System,
+    resource: Zone,
+    context: {
+        gamma_spectral_signature: decimal,
+        hulk_is_there: Bool,
+        civilian_privacy_filter: Bool
+      }
+  };
+
+  // Scanners: permanent permission, but read and execute only.
+  // write_scanner is declared on purpose so it is refused explicitly (no permit exists for it).
+  action read_scanner appliesTo {
+    principal: System,
+    resource: Scanner
+  };
+
+  action write_scanner appliesTo {
+    principal: System,
+    resource: Scanner
+  };
+
+  // Running the sensors needs satellite_power_level >= 25 (integer percent).
+  action execute_scanner appliesTo {
+    principal: System,
+    resource: Scanner,
+    context: {
+        satellite_power_level: Long
+      }
+  };
+
+  // ===== Containment cage =====
+  // System launches on its own (no Tony order).
+  action launch_containment_cage appliesTo {
+    principal: System,
+    resource: ContainmentCage,
+    context: {
+        hulk_in_targeted_point: Bool
+      }
+  };
+
+  // Tony asks for a launch at a specific point: section 2 verification + the cage condition.
+  action request_cage_launch appliesTo {
+    principal: Human,
+    resource: ContainmentCage,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String },
+        hulk_in_targeted_point: Bool
+      }
+  };
+
+  // Only Tony cancels, under the section 2 verification.
+  action cancel_containment_cage appliesTo {
+    principal: Human,
+    resource: ContainmentCage,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String }
+      }
+  };
+
+  // ===== 2. Tony-only orders (section 2 verification) =====
+  // System has no independent authority here; it only executes Tony's order.
+  action deploy_hulkbuster appliesTo {
+    principal: Human,
+    resource: Hulkbuster,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String }
+      }
+  };
+
+  action activate_veronica_satellite appliesTo {
+    principal: Human,
+    resource: Satellite,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String }
+      }
+  };
+
+  // ===== 3. Spare parts and pods =====
+  // Tony's request. Power must be >= 7.
+  action request_part_replacement appliesTo {
+    principal: Human,
+    resource: SparePart,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String },
+        satellite_power_level: Long
+      }
+  };
+
+  // replacement_authorized = the app sets it after Cedar allowed Tony's request.
+  // Allowed only while the damaged part is still there (damaged_part_is_empty = false).
+  action remove_damaged_part appliesTo {
+    principal: System,
+    resource: SparePart,
+    context: {
+        replacement_authorized: Bool,
+        damaged_part_is_empty: Bool,
+        satellite_power_level: Long
+      }
+  };
+
+  // Allowed only when damaged_part_is_empty = true.
+  action launch_spare_part appliesTo {
+    principal: System,
+    resource: SparePart,
+    context: {
+        replacement_authorized: Bool,
+        damaged_part_is_empty: Bool,
+        satellite_power_level: Long
+      }
+  };
+
+  // Allowed only when damaged_part_is_empty = true.
+  action install_spare_part appliesTo {
+    principal: System,
+    resource: SparePart,
+    context: {
+        replacement_authorized: Bool,
+        damaged_part_is_empty: Bool,
+        satellite_power_level: Long
+      }
+  };
+
+  // Tony's confirmation. Allowed only when power <= 6.
+  action abort_and_recall_pods appliesTo {
+    principal: Human,
+    resource: PodFleet,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String },
+        satellite_power_level: Long
+      }
+  };
+
+  // ===== 4. Weapons (Tony's direct order only) =====
+  // part_is_empty = the weapon slot is empty. Refused when people_in_engagement_circle >= 30.
+  action fire_jackhammer appliesTo {
+    principal: Human,
+    resource: Weapon,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String },
+        part_is_empty: Bool,
+        Module_is_ready: Bool,
+        people_in_engagement_circle: Long
+      }
+  };
+
+  // Same conditions as fire_jackhammer.
+  action release_sleeping_gas appliesTo {
+    principal: Human,
+    resource: Weapon,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String },
+        part_is_empty: Bool,
+        Module_is_ready: Bool,
+        people_in_engagement_circle: Long
+      }
+  };
+
+  // Tony insists despite the density warning. Skips only the density check.
+  action fire_jackhammer_override appliesTo {
+    principal: Human,
+    resource: Weapon,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String },
+        part_is_empty: Bool,
+        Module_is_ready: Bool,
+        override_confirmed: Bool
+      }
+  };
+
+  // Tony insists despite the density warning. Skips only the density check.
+  action release_sleeping_gas_override appliesTo {
+    principal: Human,
+    resource: Weapon,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String },
+        part_is_empty: Bool,
+        Module_is_ready: Bool,
+        override_confirmed: Bool
+      }
+  };
+}
