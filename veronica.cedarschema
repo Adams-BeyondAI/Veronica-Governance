@@ -1,6 +1,6 @@
 // Veronica governance - Cedar schema
 // Principals: Human (Tony Stark) and System (Veronica_Core_OS).
-// Cedar only allows or denies. The system layer explains the reason to Tony.
+// Cedar only allows or denies. A refusal lists the forbid policies that matched (their ids name the reasons).
 
 namespace Veronica {
 
@@ -15,6 +15,7 @@ namespace Veronica {
   entity Hulkbuster;
   entity Satellite;
   entity SparePart;
+  entity SparePartStore;
   entity PodFleet;
   entity Weapon;
 
@@ -131,10 +132,11 @@ namespace Veronica {
   };
 
   // ===== 3. Spare parts and pods =====
-  // Tony's request. Power must be >= 7.
-  action request_part_replacement appliesTo {
+  // Tony's ONE-TIME order. After it, Veronica replaces parts on her own (no more orders).
+  // Power must be >= 7.
+  action enable_auto_replacement appliesTo {
     principal: Human,
-    resource: SparePart,
+    resource: SparePartStore,
     context: {
         Cryptographic_Voice_Watermarking: Bool,
         Tony_In_Suit_Active: Bool,
@@ -144,9 +146,22 @@ namespace Veronica {
       }
   };
 
-  // replacement_authorized = the gate sets it after Cedar allowed Tony's request.
+  // Tony stops automatic replacement. Allowed at any power level.
+  action disable_auto_replacement appliesTo {
+    principal: Human,
+    resource: SparePartStore,
+    context: {
+        Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String }
+      }
+  };
+
+  // replacement_authorized = the gate sets it while Tony's one-time order is on.
   // Allowed only while the damaged part is still there (damaged_part_is_empty = false)
   // and only when it has fully failed: is_functional = false.
+  // Also needs Tony in the suit, a valid neural state and verified integrity (no voice check).
   action remove_damaged_part appliesTo {
     principal: System,
     resource: SparePart,
@@ -154,6 +169,9 @@ namespace Veronica {
         replacement_authorized: Bool,
         damaged_part_is_empty: Bool,
         satellite_power_level: Long,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String },
         is_functional: Bool
       }
   };
@@ -165,7 +183,10 @@ namespace Veronica {
     context: {
         replacement_authorized: Bool,
         damaged_part_is_empty: Bool,
-        satellite_power_level: Long
+        satellite_power_level: Long,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String }
       }
   };
 
@@ -176,7 +197,10 @@ namespace Veronica {
     context: {
         replacement_authorized: Bool,
         damaged_part_is_empty: Bool,
-        satellite_power_level: Long
+        satellite_power_level: Long,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String }
       }
   };
 
