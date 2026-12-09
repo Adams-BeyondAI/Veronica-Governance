@@ -20,7 +20,7 @@ application that calls Cedar.
 |---|---|
 | Actions | 20 |
 | Entity types | 10 (2 principals, 8 resources) |
-| Policies | 42 (14 permits, 28 forbids) |
+| Policies | 43 (14 permits, 29 forbids) |
 
 ```
 veronica-governance/
@@ -80,7 +80,7 @@ The policies follow the order of a mission, one file per stage.
 | Action | Who | Allowed when |
 |---|---|---|
 | `request_part_replacement` | Tony | Tony verification and `satellite_power_level >= 7` |
-| `remove_damaged_part` | Veronica | `replacement_authorized`, damaged part still installed (`damaged_part_is_empty` is false), power >= 7 |
+| `remove_damaged_part` | Veronica | `replacement_authorized`, damaged part still installed (`damaged_part_is_empty` is false), `is_functional` is false (the part has fully failed; a part that still works, even a little, is left in place), power >= 7 |
 | `launch_spare_part`, `install_spare_part` | Veronica | `replacement_authorized`, `damaged_part_is_empty` is true, power >= 7 |
 | `abort_and_recall_pods` | Tony | Tony verification and `satellite_power_level <= 6` |
 | `fire_jackhammer`, `release_sleeping_gas` | Tony | Tony verification, `part_is_empty`, `Module_is_ready`, fewer than 30 people in the engagement circle |
