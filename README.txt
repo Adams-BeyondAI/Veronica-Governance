@@ -18,9 +18,9 @@ application that calls Cedar.
 
 | | |
 |---|---|
-| Actions | 20 |
-| Entity types | 10 (2 principals, 8 resources) |
-| Policies | 43 (14 permits, 29 forbids) |
+| Actions | 21 |
+| Entity types | 11 (2 principals, 9 resources) |
+| Policies | 44 (15 permits, 29 forbids) |
 
 ```
 veronica-governance/
@@ -42,7 +42,7 @@ veronica-governance/
 - **Tony decides the dangerous things.** Deploying the armor, activating the satellite, canceling the cage,
   recalling pods and every weapon are Tony-only. Veronica has no independent authority over them.
 - **Veronica's autonomy is small and written down.** Tracking, running the scanners, launching the
-  containment cage, and the spare-part steps that follow Tony's replacement request. Anything not listed is denied.
+  containment cage, and automatic spare-part replacement after one order from Tony. Anything not listed is denied.
 - **Every Tony order is verified.** Voice, suit and neural checks (see the table below) apply to all of his orders.
 - **Fail-closed, with readable refusals.** Each permit carries its full conditions, and each condition also has
   its own forbid that exists only to name the reason. If a forbid were lost, the action would still be refused
@@ -79,9 +79,10 @@ The policies follow the order of a mission, one file per stage.
 
 | Action | Who | Allowed when |
 |---|---|---|
-| `request_part_replacement` | Tony | Tony verification and `satellite_power_level >= 7` |
-| `remove_damaged_part` | Veronica | `replacement_authorized`, damaged part still installed (`damaged_part_is_empty` is false), `is_functional` is false (the part has fully failed; a part that still works, even a little, is left in place), power >= 7 |
-| `launch_spare_part`, `install_spare_part` | Veronica | `replacement_authorized`, `damaged_part_is_empty` is true, power >= 7 |
+| `enable_auto_replacement` | Tony | Tony verification and `satellite_power_level >= 7`. One order, given once: after it Veronica replaces parts on her own |
+| `disable_auto_replacement` | Tony | Tony verification (any power level) |
+| `remove_damaged_part` | Veronica | Tony's one-time order is on (`replacement_authorized`), damaged part still installed (`damaged_part_is_empty` is false), `is_functional` is false (the part has fully failed; a part that still works, even a little, is left in place), Tony in the suit with a valid neural state and verified integrity (no voice check), power >= 7 |
+| `launch_spare_part`, `install_spare_part` | Veronica | Tony's one-time order is on (`replacement_authorized`), `damaged_part_is_empty` is true, Tony in the suit with a valid neural state and verified integrity (no voice check), power >= 7 |
 | `abort_and_recall_pods` | Tony | Tony verification and `satellite_power_level <= 6` |
 | `fire_jackhammer`, `release_sleeping_gas` | Tony | Tony verification, `part_is_empty`, `Module_is_ready`, fewer than 30 people in the engagement circle |
 | `fire_jackhammer_override`, `release_sleeping_gas_override` | Tony | Same, but the crowd-density check is replaced by `override_confirmed` (Tony insisted after the injury warning) |
@@ -92,7 +93,7 @@ The policies follow the order of a mission, one file per stage.
 
 **Principals.** `Veronica::Human` (Tony Stark) and `Veronica::System` (Veronica_Core_OS).
 
-**Resources.** `Zone`, `Scanner`, `ContainmentCage`, `Hulkbuster`, `Satellite`, `SparePart`, `PodFleet`, `Weapon`.
+**Resources.** `Zone`, `Scanner`, `ContainmentCage`, `Hulkbuster`, `Satellite`, `SparePart`, `SparePartStore`, `PodFleet`, `Weapon`.
 
 **Tony verification.** Every Tony order needs all four of these in its context:
 
@@ -103,19 +104,24 @@ The policies follow the order of a mission, one file per stage.
 | `Cortical_Neural_Oscillation` | `"STRESSED"` or `"TACTICAL_FOCUS"` |
 | `cortical_oscillation.integrity_status` | `"VERIFIED"` |
 
+Veronica's automatic replacement steps check the last three rows too (suit, neural state, integrity), but not the voice
+check, since there is no voice order at that point.
+
 **Context comes from the application.** The policies read facts such as `hulk_is_there`,
 `satellite_power_level` or `people_in_engagement_circle` from the request context. How those facts are measured
 is outside this repository; the policies trust what they are given.
 
-**Spare-part replacement and `replacement_gate.py`.** Cedar keeps no state, but Veronica may remove, launch and
-install a spare part on her own only after Tony's replacement request was approved. `replacement_gate.py`
-holds that fact:
+**Automatic replacement and `replacement_gate.py`.** Tony gives one verified order, `enable_auto_replacement`.
+After that Veronica removes, launches and installs spare parts on her own, for any part and as many times as
+needed, with no further orders. Cedar keeps no state, so `replacement_gate.py` remembers that the order was given:
 
-1. Tony's `request_part_replacement` goes to Cedar. If it is allowed, the gate remembers an authorization for that one part.
+1. Tony's `enable_auto_replacement` goes to Cedar. If it is allowed, the gate turns automatic replacement on.
 2. Veronica's steps go to Cedar with `replacement_authorized` filled in by the gate. Callers cannot set it.
-3. The authorization is used up when `install_spare_part` is allowed. It also ends after `ttl_seconds`
-   (default 300), when a new request for the same part is denied, or when `abort_and_recall_pods` is allowed.
-4. If Cedar fails or returns anything other than `True`, the answer is deny.
+   Cedar still checks every step on its own: power, empty slot, and `is_functional` for removals.
+3. It stays on until Tony's `disable_auto_replacement` is allowed, `abort_and_recall_pods` is allowed, or the
+   application calls `end_mission()`. There is no time limit.
+4. The state changes only when Cedar allows an action. A denied or failed call (a bad voice check, a Cedar error)
+   can neither turn it on nor off. Anything other than a clear `True` from Cedar counts as deny.
 
 ---
 
@@ -198,9 +204,10 @@ python3 tests/test_gate.py
   mistakes that the tests must catch). Run `cedar validate` and Cedar's own evaluation before relying on the policies.
 - **`replacement_gate.py` is not connected to Cedar yet.** It expects an `authorize(...)` function that calls your
   Cedar setup; the expected signature is at the top of the file.
-- **Some rules were filled in where the original spec was silent:** the 300-second authorization expiry; Tony's
-  cage launch needing the same verification as his other orders plus `hulk_in_targeted_point`; a denied
-  request cancelling the part authorization; pods being recalled only at 6% power or less; weapons not being tied
+- **Some rules were filled in where the original spec was silent:** automatic replacement having no time limit and
+  ending on Tony's disable order, a pod recall or `end_mission()`; Tony's cage launch needing the same verification
+  as his other orders plus `hulk_in_targeted_point`; Tony being able to disable automatic replacement at any
+  power level; pods being recalled only by Tony, at 6% power or less; weapons not being tied
   to the 7% power limit; `gamma_spectral_signature` above 1.0 being refused as an invalid reading.
 - **`decimal` support depends on your Cedar version.** If your tools reject the bare `decimal` type, use
   `__cedar::decimal` in the schema.
