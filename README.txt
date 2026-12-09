@@ -224,4 +224,8 @@ here is fictional and written for learning policy-as-code.
 
 Cedar is an open-source policy language by Amazon Web Services.
 
+Upcoming versions could potentially adopt dogwood  language
+
+Dogwood is an open-source, history-aware policy language by Amazon Web Services (AWS).
+
 Author: <!-- add your name or GitHub handle -->
