@@ -19,7 +19,7 @@ permit (
 };
 
 @id("combat.permit.part_remove")
-@reason("Removing the damaged part for an authorized replacement.")
+@reason("Removing a fully failed part for an authorized replacement.")
 permit (
   principal is Veronica::System,
   action == Veronica::Action::"remove_damaged_part",
@@ -27,6 +27,7 @@ permit (
 ) when {
   context.replacement_authorized &&
   !context.damaged_part_is_empty &&
+  !context.is_functional &&
   context.satellite_power_level >= 7
 };
 
@@ -84,6 +85,16 @@ forbid (
   resource
 ) unless {
   !context.damaged_part_is_empty
+};
+
+@id("combat.forbid.part_still_functional")
+@reason("The part still works, even partly; it is replaced only after it has fully failed.")
+forbid (
+  principal,
+  action == Veronica::Action::"remove_damaged_part",
+  resource
+) unless {
+  !context.is_functional
 };
 
 @id("combat.forbid.damaged_part_still_installed")
