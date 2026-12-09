@@ -1,21 +1,34 @@
 // Stage 3 - combat: spare parts, pod recall and weapons.
-// replacement_authorized is set by the app after Cedar allowed Tony's request_part_replacement.
+// replacement_authorized is on while Tony's one-time enable_auto_replacement order is active (kept by replacement_gate.py).
 // Each permit holds the full conditions (fail-closed); each forbid exists to report one failing reason.
 
 // ======== Spare parts and pods ========
 
-@id("combat.permit.part_request")
-@reason("Tony's replacement request is verified.")
+@id("combat.permit.auto_replacement_enable")
+@reason("Tony's one-time order to start automatic part replacement is verified.")
 permit (
   principal is Veronica::Human,
-  action == Veronica::Action::"request_part_replacement",
-  resource is Veronica::SparePart
+  action == Veronica::Action::"enable_auto_replacement",
+  resource is Veronica::SparePartStore
 ) when {
   context.Cryptographic_Voice_Watermarking &&
   context.Tony_In_Suit_Active &&
   (context.Cortical_Neural_Oscillation == "STRESSED" || context.Cortical_Neural_Oscillation == "TACTICAL_FOCUS") &&
   context.cortical_oscillation.integrity_status == "VERIFIED" &&
   context.satellite_power_level >= 7
+};
+
+@id("combat.permit.auto_replacement_disable")
+@reason("Tony's order to stop automatic part replacement is verified.")
+permit (
+  principal is Veronica::Human,
+  action == Veronica::Action::"disable_auto_replacement",
+  resource is Veronica::SparePartStore
+) when {
+  context.Cryptographic_Voice_Watermarking &&
+  context.Tony_In_Suit_Active &&
+  (context.Cortical_Neural_Oscillation == "STRESSED" || context.Cortical_Neural_Oscillation == "TACTICAL_FOCUS") &&
+  context.cortical_oscillation.integrity_status == "VERIFIED"
 };
 
 @id("combat.permit.part_remove")
@@ -28,6 +41,9 @@ permit (
   context.replacement_authorized &&
   !context.damaged_part_is_empty &&
   !context.is_functional &&
+  context.Tony_In_Suit_Active &&
+  (context.Cortical_Neural_Oscillation == "STRESSED" || context.Cortical_Neural_Oscillation == "TACTICAL_FOCUS") &&
+  context.cortical_oscillation.integrity_status == "VERIFIED" &&
   context.satellite_power_level >= 7
 };
 
@@ -40,6 +56,9 @@ permit (
 ) when {
   context.replacement_authorized &&
   context.damaged_part_is_empty &&
+  context.Tony_In_Suit_Active &&
+  (context.Cortical_Neural_Oscillation == "STRESSED" || context.Cortical_Neural_Oscillation == "TACTICAL_FOCUS") &&
+  context.cortical_oscillation.integrity_status == "VERIFIED" &&
   context.satellite_power_level >= 7
 };
 
@@ -61,14 +80,14 @@ permit (
 @reason("Satellite power is below 7%, so part commands are blocked.")
 forbid (
   principal,
-  action in [Veronica::Action::"request_part_replacement", Veronica::Action::"remove_damaged_part", Veronica::Action::"launch_spare_part", Veronica::Action::"install_spare_part"],
+  action in [Veronica::Action::"enable_auto_replacement", Veronica::Action::"remove_damaged_part", Veronica::Action::"launch_spare_part", Veronica::Action::"install_spare_part"],
   resource
 ) unless {
   context.satellite_power_level >= 7
 };
 
 @id("combat.forbid.replacement_not_authorized")
-@reason("No authorized replacement request from Tony.")
+@reason("Tony has not turned on automatic part replacement.")
 forbid (
   principal,
   action in [Veronica::Action::"remove_damaged_part", Veronica::Action::"launch_spare_part", Veronica::Action::"install_spare_part"],
@@ -197,7 +216,7 @@ forbid (
 @reason("The cryptographic voice watermark check failed.")
 forbid (
   principal,
-  action in [Veronica::Action::"request_part_replacement", Veronica::Action::"abort_and_recall_pods", Veronica::Action::"fire_jackhammer", Veronica::Action::"release_sleeping_gas", Veronica::Action::"fire_jackhammer_override", Veronica::Action::"release_sleeping_gas_override"],
+  action in [Veronica::Action::"enable_auto_replacement", Veronica::Action::"disable_auto_replacement", Veronica::Action::"abort_and_recall_pods", Veronica::Action::"fire_jackhammer", Veronica::Action::"release_sleeping_gas", Veronica::Action::"fire_jackhammer_override", Veronica::Action::"release_sleeping_gas_override"],
   resource
 ) unless {
   context.Cryptographic_Voice_Watermarking
@@ -207,7 +226,7 @@ forbid (
 @reason("Tony is not confirmed to be in the suit.")
 forbid (
   principal,
-  action in [Veronica::Action::"request_part_replacement", Veronica::Action::"abort_and_recall_pods", Veronica::Action::"fire_jackhammer", Veronica::Action::"release_sleeping_gas", Veronica::Action::"fire_jackhammer_override", Veronica::Action::"release_sleeping_gas_override"],
+  action in [Veronica::Action::"enable_auto_replacement", Veronica::Action::"disable_auto_replacement", Veronica::Action::"remove_damaged_part", Veronica::Action::"launch_spare_part", Veronica::Action::"install_spare_part", Veronica::Action::"abort_and_recall_pods", Veronica::Action::"fire_jackhammer", Veronica::Action::"release_sleeping_gas", Veronica::Action::"fire_jackhammer_override", Veronica::Action::"release_sleeping_gas_override"],
   resource
 ) unless {
   context.Tony_In_Suit_Active
@@ -217,7 +236,7 @@ forbid (
 @reason("Cortical oscillation is neither STRESSED nor TACTICAL_FOCUS.")
 forbid (
   principal,
-  action in [Veronica::Action::"request_part_replacement", Veronica::Action::"abort_and_recall_pods", Veronica::Action::"fire_jackhammer", Veronica::Action::"release_sleeping_gas", Veronica::Action::"fire_jackhammer_override", Veronica::Action::"release_sleeping_gas_override"],
+  action in [Veronica::Action::"enable_auto_replacement", Veronica::Action::"disable_auto_replacement", Veronica::Action::"remove_damaged_part", Veronica::Action::"launch_spare_part", Veronica::Action::"install_spare_part", Veronica::Action::"abort_and_recall_pods", Veronica::Action::"fire_jackhammer", Veronica::Action::"release_sleeping_gas", Veronica::Action::"fire_jackhammer_override", Veronica::Action::"release_sleeping_gas_override"],
   resource
 ) unless {
   (context.Cortical_Neural_Oscillation == "STRESSED" || context.Cortical_Neural_Oscillation == "TACTICAL_FOCUS")
@@ -227,7 +246,7 @@ forbid (
 @reason("Cortical oscillation integrity is not VERIFIED.")
 forbid (
   principal,
-  action in [Veronica::Action::"request_part_replacement", Veronica::Action::"abort_and_recall_pods", Veronica::Action::"fire_jackhammer", Veronica::Action::"release_sleeping_gas", Veronica::Action::"fire_jackhammer_override", Veronica::Action::"release_sleeping_gas_override"],
+  action in [Veronica::Action::"enable_auto_replacement", Veronica::Action::"disable_auto_replacement", Veronica::Action::"remove_damaged_part", Veronica::Action::"launch_spare_part", Veronica::Action::"install_spare_part", Veronica::Action::"abort_and_recall_pods", Veronica::Action::"fire_jackhammer", Veronica::Action::"release_sleeping_gas", Veronica::Action::"fire_jackhammer_override", Veronica::Action::"release_sleeping_gas_override"],
   resource
 ) unless {
   context.cortical_oscillation.integrity_status == "VERIFIED"
