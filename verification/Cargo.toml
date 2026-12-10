@@ -1,0 +1,9 @@
+[package]
+name = "veronica_verify"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+cedar-policy = "4.15.0"
+cedar-policy-symcc = "0.9.1"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
