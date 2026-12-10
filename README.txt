@@ -230,4 +230,8 @@ here is fictional and written for learning policy-as-code.
 
 Cedar is an open-source policy language by Amazon Web Services.
 
+Architect by Adam 
+ Implementation by Claude
+
 Author: <!-- AdamAshour -->
+
