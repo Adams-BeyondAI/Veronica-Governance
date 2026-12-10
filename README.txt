@@ -31,6 +31,7 @@ veronica-governance/
 │   ├── 02_deployment.cedar
 │   └── 03_combat.cedar
 ├── replacement_gate.py                       # keeps Tony's one-time order for automatic replacement
+├── audit_log.py                              # hash-chained record of every decision
 └── verification/                             # formal verification (see its README)
 ```
 
@@ -130,6 +131,23 @@ needed, with no further orders. Cedar keeps no state, so `replacement_gate.py` r
 
 ---
 
+## Audit Log
+
+Cedar records nothing, so `audit_log.py` does. Wrap your Cedar call once and use the wrapped one everywhere:
+
+```python
+log = AuditLog("veronica_audit.jsonl", on_warning=show_to_tony)
+authorize = log.wrap(cedar_authorize)
+gate = ReplacementGate(authorize, on_event=log.event)
+```
+
+Every decision is recorded (time, who, action, readings, allow or deny, policy ids), plus automatic replacement
+turning on or off. If a record cannot be written, Veronica's physical actions are refused; Tony's orders, tracking and
+the emergency check keep Cedar's answer and raise a warning. A damaged log file counts as unwritable.
+Check a log with `audit_log.verify(path, expected_last_hash)`. Do not commit log files.
+
+---
+
 ## Policy Structure
 
 Every policy has an `@id` (`<stage>.permit.<name>` or `<stage>.forbid.<reason>`) and an `@reason`.
@@ -207,7 +225,9 @@ To run the formal verification, see `verification/README.md`.
 - **`decimal` support depends on your Cedar version.** The bare `decimal` type works with `cedar-policy` 4.15.0;
   if an older tool rejects it, use `__cedar::decimal` in the schema.
 - **Attribute names keep their original casing** (`Tony_In_Suit_Active`, `Module_is_ready`, ...). Cedar is case-sensitive.
-- **No audit log or history.** Cedar decides one request at a time; recording decisions is the application's job.
+- **The audit log is tamper-evident, not tamper-proof.** Editing or removing a record in the middle is detected.
+  Cutting records off the end, or rewriting the whole file, is detected only against a `last_hash` kept elsewhere.
+  One process per log file.
 
 ---
 

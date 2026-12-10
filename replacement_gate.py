@@ -29,12 +29,23 @@ EMERGENCY_KEYS = ("Tony_In_Suit_Active", "Cortical_Neural_Oscillation",
 
 
 class ReplacementGate:
-    def __init__(self, authorize):
+    def __init__(self, authorize, on_event=None):
         self._authorize = authorize
+        self._on_event = on_event
         self._enabled = False
         self._store_id = "main"
 
     # ---- helpers ----
+    def _set(self, enabled, reason):
+        changed = enabled != self._enabled
+        self._enabled = enabled
+        if changed and self._on_event:
+            try:
+                self._on_event("auto_replacement_on" if enabled else "auto_replacement_off",
+                               {"reason": reason})
+            except Exception:  # logging must never stop the state change
+                pass
+
     def _ask(self, principal, action, resource_type, resource_id, context):
         try:
             allowed, ids = self._authorize(principal, action, resource_type, resource_id, context)
@@ -56,7 +67,7 @@ class ReplacementGate:
                             {k: context[k] for k in EMERGENCY_KEYS})
             emergency = res["allowed"] or "error" in res
         if emergency:
-            self._enabled = False
+            self._set(False, "emergency")
         return emergency
 
     # ---- Tony ----
@@ -65,25 +76,25 @@ class ReplacementGate:
         if res["allowed"]:
             self._store_id = store_id
             emergency = self.check_emergency(context)
-            self._enabled = not emergency
+            self._set(not emergency, "emergency" if emergency else "tony_order")
             res["terminated_by_emergency"] = emergency
         return res
 
     def disable_auto_replacement(self, store_id, context):
         res = self._ask("Human", "disable_auto_replacement", "SparePartStore", store_id, context)
         if res["allowed"]:
-            self._enabled = False
+            self._set(False, "tony_disable")
         return res
 
     def abort_and_recall_pods(self, fleet_id, context):
         res = self._ask("Human", "abort_and_recall_pods", "PodFleet", fleet_id, context)
         if res["allowed"]:
-            self._enabled = False
+            self._set(False, "pod_recall")
         return res
 
     def end_mission(self):
         """The application's own off switch (no Cedar involved)."""
-        self._enabled = False
+        self._set(False, "end_mission")
 
     # ---- Veronica_Core_OS ----
     def _system_step(self, action, part_id, context):
