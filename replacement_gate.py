@@ -9,11 +9,14 @@ Cedar keeps no state, so "Tony already gave the order" has to live outside it. T
      GATE. Callers cannot set it. Cedar still checks the conditions of every single step
      (power, empty slot, is_functional, ...), so no more orders from Tony are needed.
   3. It stays ON until one of these happens: Tony's disable_auto_replacement is allowed,
-     abort_and_recall_pods is allowed, or the application calls end_mission().
+     abort_and_recall_pods is allowed, the application calls end_mission(), or an EMERGENCY occurs.
+  4. Emergency = Cedar allows terminate_autonomy. The gate asks before every step, on enable, and when
+     the application calls check_emergency (call it on every sensor update: the gate only sees what it
+     is shown). After an emergency, only a new order from Tony turns replacement on again.
 
-The state changes only when Cedar says allow. A denied or failed Cedar call never changes it, so a
-failed attempt (for example a bad voice check) can neither turn it on nor off. Anything unclear
-(Cedar raising an error, a non-True answer) counts as deny.
+A denied or failed order from Tony never changes the state, so a failed attempt (for example a bad
+voice check) can neither turn it on nor off. For orders and steps, anything unclear counts as deny.
+For the emergency check, anything unclear (an error, a missing reading) counts as an emergency.
 
 `authorize` is your Cedar call, with this signature:
     authorize(principal_type, action, resource_type, resource_id, context) -> (allowed, policy_ids)
@@ -21,10 +24,15 @@ failed attempt (for example a bad voice check) can neither turn it on nor off. A
 """
 
 
+EMERGENCY_KEYS = ("Tony_In_Suit_Active", "Cortical_Neural_Oscillation",
+                  "cortical_oscillation", "satellite_power_level")
+
+
 class ReplacementGate:
     def __init__(self, authorize):
         self._authorize = authorize
         self._enabled = False
+        self._store_id = "main"
 
     # ---- helpers ----
     def _ask(self, principal, action, resource_type, resource_id, context):
@@ -38,11 +46,27 @@ class ReplacementGate:
     def auto_replacement_enabled(self):
         return self._enabled
 
+    # ---- Automatic termination ----
+    def check_emergency(self, context):
+        """True if there is an emergency (or it cannot be ruled out). Turns replacement off if so."""
+        if any(k not in context for k in EMERGENCY_KEYS):
+            emergency = True
+        else:
+            res = self._ask("System", "terminate_autonomy", "SparePartStore", self._store_id,
+                            {k: context[k] for k in EMERGENCY_KEYS})
+            emergency = res["allowed"] or "error" in res
+        if emergency:
+            self._enabled = False
+        return emergency
+
     # ---- Tony ----
     def enable_auto_replacement(self, store_id, context):
         res = self._ask("Human", "enable_auto_replacement", "SparePartStore", store_id, context)
         if res["allowed"]:
-            self._enabled = True
+            self._store_id = store_id
+            emergency = self.check_emergency(context)
+            self._enabled = not emergency
+            res["terminated_by_emergency"] = emergency
         return res
 
     def disable_auto_replacement(self, store_id, context):
@@ -65,6 +89,7 @@ class ReplacementGate:
     def _system_step(self, action, part_id, context):
         if "replacement_authorized" in context:
             raise ValueError("replacement_authorized is set by the gate only")
+        self.check_emergency(context)
         ctx = dict(context, replacement_authorized=self._enabled)
         return self._ask("System", action, "SparePart", part_id, ctx)
 

@@ -18,21 +18,20 @@ application that calls Cedar.
 
 | | |
 |---|---|
-| Actions | 21 |
+| Actions | 20 |
 | Entity types | 11 (2 principals, 9 resources) |
-| Policies | 44 (15 permits, 29 forbids) |
+| Policies | 47 (15 permits, 32 forbids) |
 
 ```
 veronica-governance/
-├── README.md
+├── README.txt
 ├── veronica.cedarschema                      # entities, actions, and the context each action needs
 ├── policies/
 │   ├── 01_hunt_tracking_and_containment.cedar
 │   ├── 02_deployment.cedar
 │   └── 03_combat.cedar
 ├── replacement_gate.py                       # keeps Tony's one-time order for automatic replacement
-├── verification/                             # formal verification with cedar-policy-symcc
-└── tests/                                    # spec tests (see Limitations)
+└── verification/                             # formal verification (see its README)
 ```
 
 ---
@@ -44,6 +43,10 @@ veronica-governance/
   recalling pods and every weapon are Tony-only. Veronica has no independent authority over them.
 - **Veronica's autonomy is small and written down.** Tracking, running the scanners, launching the
   containment cage, and automatic spare-part replacement after one order from Tony. Anything not listed is denied.
+- **Emergencies stop Veronica's physical actions.** Tony out of the suit, a neural state other than
+  STRESSED/TACTICAL_FOCUS, unverified integrity, or power at 6% or less (or above 100%) blocks the cage and part
+  replacement. Tracking and scanner reading continue.
+- **Tony's verified order is absolute.** No crowd or power limit applies to him; weapons only need to be physically ready.
 - **Every Tony order is verified.** Voice, suit and neural checks (see the table below) apply to all of his orders.
 - **Fail-closed, with readable refusals.** Each permit carries its full conditions, and each condition also has
   its own forbid that exists only to name the reason. If a forbid were lost, the action would still be refused
@@ -63,10 +66,10 @@ The policies follow the order of a mission, one file per stage.
 |---|---|---|
 | `confirm_hulk_presence`, `search_hulk`, `prepare_tracking` | Veronica | `gamma_spectral_signature` is between 0.85 and 1.0, `hulk_is_there` is true, `civilian_privacy_filter` is true |
 | `read_scanner` | Veronica | Always (permanent) |
-| `execute_scanner` | Veronica | `satellite_power_level >= 25` |
+| `execute_scanner` | Veronica | `satellite_power_level` from 25 to 100 |
 | `write_scanner` | nobody | Never. The scanners are read and execute only |
-| `launch_containment_cage` | Veronica | `hulk_in_targeted_point` is true |
-| `request_cage_launch` | Tony | Tony verification and `hulk_in_targeted_point` |
+| `launch_containment_cage` | Veronica | `hulk_in_targeted_point`, 0 to 19 people in the circle, no emergency |
+| `request_cage_launch` | Tony | Tony verification |
 | `cancel_containment_cage` | Tony | Tony verification |
 
 ### Stage 2: Deployment (`02_deployment.cedar`)
@@ -80,13 +83,13 @@ The policies follow the order of a mission, one file per stage.
 
 | Action | Who | Allowed when |
 |---|---|---|
-| `enable_auto_replacement` | Tony | Tony verification and `satellite_power_level >= 7`. One order, given once: after it Veronica replaces parts on her own |
+| `enable_auto_replacement` | Tony | Tony verification. One order; during an emergency the gate does not switch replacement on |
 | `disable_auto_replacement` | Tony | Tony verification (any power level) |
 | `remove_damaged_part` | Veronica | Tony's one-time order is on (`replacement_authorized`), damaged part still installed (`damaged_part_is_empty` is false), `is_functional` is false (the part has fully failed; a part that still works, even a little, is left in place), Tony in the suit with a valid neural state and verified integrity (no voice check), power >= 7 |
 | `launch_spare_part`, `install_spare_part` | Veronica | Tony's one-time order is on (`replacement_authorized`), `damaged_part_is_empty` is true, Tony in the suit with a valid neural state and verified integrity (no voice check), power >= 7 |
-| `abort_and_recall_pods` | Tony | Tony verification and `satellite_power_level <= 6` |
-| `fire_jackhammer`, `release_sleeping_gas` | Tony | Tony verification, `part_is_empty`, `Module_is_ready`, fewer than 30 people in the engagement circle |
-| `fire_jackhammer_override`, `release_sleeping_gas_override` | Tony | Same, but the crowd-density check is replaced by `override_confirmed` (Tony insisted after the injury warning) |
+| `abort_and_recall_pods` | Tony | Tony verification (any power level) |
+| `fire_jackhammer`, `release_sleeping_gas` | Tony | Tony verification, `part_is_empty`, `Module_is_ready`. Crowd warnings are the application's job |
+| `terminate_autonomy` | Veronica | Allowed exactly when there is an emergency; the gate then switches replacement off |
 
 ---
 
@@ -119,10 +122,11 @@ needed, with no further orders. Cedar keeps no state, so `replacement_gate.py` r
 1. Tony's `enable_auto_replacement` goes to Cedar. If it is allowed, the gate turns automatic replacement on.
 2. Veronica's steps go to Cedar with `replacement_authorized` filled in by the gate. Callers cannot set it.
    Cedar still checks every step on its own: power, empty slot, and `is_functional` for removals.
-3. It stays on until Tony's `disable_auto_replacement` is allowed, `abort_and_recall_pods` is allowed, or the
-   application calls `end_mission()`. There is no time limit.
-4. The state changes only when Cedar allows an action. A denied or failed call (a bad voice check, a Cedar error)
-   can neither turn it on nor off. Anything other than a clear `True` from Cedar counts as deny.
+3. It stays on until Tony's `disable_auto_replacement` or `abort_and_recall_pods` is allowed, the application
+   calls `end_mission()`, or an emergency occurs. After an emergency Tony has to order it again. The application
+   should call `check_emergency(...)` on every sensor update.
+4. A denied or failed order from Tony changes nothing. In the emergency check, an error or a missing reading
+   counts as an emergency.
 
 ---
 
@@ -134,7 +138,7 @@ A permit holds the complete conditions:
 
 ```cedar
 @id("combat.permit.weapon_normal")
-@reason("Tony's weapon order is verified and the target area is clear enough.")
+@reason("Tony's weapon order is verified and the module can fire.")
 permit (
   principal is Veronica::Human,
   action in [Veronica::Action::"fire_jackhammer", Veronica::Action::"release_sleeping_gas"],
@@ -145,22 +149,21 @@ permit (
   (context.Cortical_Neural_Oscillation == "STRESSED" || context.Cortical_Neural_Oscillation == "TACTICAL_FOCUS") &&
   context.cortical_oscillation.integrity_status == "VERIFIED" &&
   context.part_is_empty &&
-  context.Module_is_ready &&
-  context.people_in_engagement_circle < 30
+  context.Module_is_ready
 };
 ```
 
 and each condition has a matching forbid that names the reason for a refusal:
 
 ```cedar
-@id("combat.forbid.crowd_density_high")
-@reason("30 or more people are inside the engagement circle: risk of injury.")
+@id("combat.forbid.module_not_ready")
+@reason("The weapon module is not ready.")
 forbid (
   principal,
   action in [Veronica::Action::"fire_jackhammer", Veronica::Action::"release_sleeping_gas"],
   resource
 ) unless {
-  context.people_in_engagement_circle < 30
+  context.Module_is_ready
 };
 ```
 
@@ -168,8 +171,8 @@ Cedar forbids override permits, and a refusal lists every forbid that matched, s
 two conditions reports both. The four Tony verification forbids are repeated in each stage file so that every
 file stands on its own.
 
-Reading a refusal: look at the policy ids Cedar returns. `combat.forbid.crowd_density_high` means the
-engagement circle was too crowded. Some Cedar tooling reports positional ids (`policy0`, `policy1`, ...) instead of
+Reading a refusal: look at the policy ids Cedar returns. `hunt.forbid.cage_crowd` means the
+circle was too crowded for Veronica to launch the cage. Some Cedar tooling reports positional ids (`policy0`, `policy1`, ...) instead of
 `@id`; the annotations are in the files either way.
 
 ---
@@ -177,7 +180,7 @@ engagement circle was too crowded. Some Cedar tooling reports positional ids (`p
 ## Technology
 
 - **Cedar**: schema (`veronica.cedarschema`) and policies (`policies/*.cedar`).
-- **Python 3**: `replacement_gate.py` and the tests. No third-party packages.
+- **Python 3**: `replacement_gate.py` and its exhaustive proof. No third-party packages.
 - **Rust, `cedar-policy-symcc` and cvc5**: formal verification in `verification/` (see its README).
 
 To validate with the Cedar CLI, put the policies in one file first, since the CLI takes a single policy file:
@@ -189,32 +192,18 @@ cedar validate --schema veronica.cedarschema --policies /tmp/veronica-all.cedar
 
 Exact flags depend on your Cedar CLI version (for example `--schema-format`); check `cedar validate --help`.
 
-To run the spec tests:
-
-```bash
-python3 tests/check_schema.py
-python3 tests/test_policies.py
-python3 tests/test_gate.py
-```
+To run the formal verification, see `verification/README.md`.
 
 ---
 
 ## Limitations
 
-- **The Python tests do not use the real Cedar engine.** They use a small evaluator written for the subset of Cedar
-  these policies use, checked against an independent Python version of the spec (about 2,800 scenarios, plus
-  deliberate mistakes that the tests must catch).
-- **The formal verification does use the real Cedar** (`cedar-policy` 4.15.0 parser and validator, and
-  `cedar-policy-symcc` 0.9.1 with cvc5 1.3.1). It shows the 44 policies are equivalent to an independent
-  restatement of the spec for every possible context. It does not cover `replacement_gate.py`, it trusts the
-  facts passed in the context, and the spec was written by the same author as the policies.
+- **Verification trusts its inputs.** It proves the decision logic, not that sensor facts are true, and the spec
+  was written by the same author as the policies.
 - **`replacement_gate.py` is not connected to Cedar yet.** It expects an `authorize(...)` function that calls your
   Cedar setup; the expected signature is at the top of the file.
-- **Some rules were filled in where the original spec was silent:** automatic replacement having no time limit and
-  ending on Tony's disable order, a pod recall or `end_mission()`; Tony's cage launch needing the same verification
-  as his other orders plus `hulk_in_targeted_point`; Tony being able to disable automatic replacement at any
-  power level; pods being recalled only by Tony, at 6% power or less; weapons not being tied
-  to the 7% power limit; `gamma_spectral_signature` above 1.0 being refused as an invalid reading.
+- **Some rules were filled in where the original spec was silent:** `gamma_spectral_signature` above 1.0, a negative
+  people count and power above 100% are treated as invalid readings.
 - **`decimal` support depends on your Cedar version.** The bare `decimal` type works with `cedar-policy` 4.15.0;
   if an older tool rejects it, use `__cedar::decimal` in the schema.
 - **Attribute names keep their original casing** (`Tony_In_Suit_Active`, `Module_is_ready`, ...). Cedar is case-sensitive.

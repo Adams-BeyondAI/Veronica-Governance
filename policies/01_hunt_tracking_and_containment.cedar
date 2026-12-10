@@ -74,7 +74,8 @@ permit (
   action == Veronica::Action::"execute_scanner",
   resource is Veronica::Scanner
 ) when {
-  context.satellite_power_level >= 25
+  context.satellite_power_level >= 25 &&
+  context.satellite_power_level <= 100
 };
 
 @id("hunt.forbid.sensor_power_too_low")
@@ -98,13 +99,20 @@ forbid (
 // ======== Containment cage ========
 
 @id("hunt.permit.cage_system_launch")
-@reason("The Hulk is inside the targeted point.")
+@reason("The Hulk is inside the targeted point, the circle is clear enough and there is no emergency.")
 permit (
   principal is Veronica::System,
   action == Veronica::Action::"launch_containment_cage",
   resource is Veronica::ContainmentCage
 ) when {
-  context.hulk_in_targeted_point
+  context.hulk_in_targeted_point &&
+  context.people_in_engagement_circle >= 0 &&
+  context.people_in_engagement_circle < 20 &&
+  context.Tony_In_Suit_Active &&
+  (context.Cortical_Neural_Oscillation == "STRESSED" || context.Cortical_Neural_Oscillation == "TACTICAL_FOCUS") &&
+  context.cortical_oscillation.integrity_status == "VERIFIED" &&
+  context.satellite_power_level > 6 &&
+  context.satellite_power_level <= 100
 };
 
 @id("hunt.permit.cage_tony_launch")
@@ -117,8 +125,7 @@ permit (
   context.Cryptographic_Voice_Watermarking &&
   context.Tony_In_Suit_Active &&
   (context.Cortical_Neural_Oscillation == "STRESSED" || context.Cortical_Neural_Oscillation == "TACTICAL_FOCUS") &&
-  context.cortical_oscillation.integrity_status == "VERIFIED" &&
-  context.hulk_in_targeted_point
+  context.cortical_oscillation.integrity_status == "VERIFIED"
 };
 
 @id("hunt.permit.cage_cancel")
@@ -138,7 +145,7 @@ permit (
 @reason("The Hulk is not inside the targeted point.")
 forbid (
   principal,
-  action in [Veronica::Action::"launch_containment_cage", Veronica::Action::"request_cage_launch"],
+  action == Veronica::Action::"launch_containment_cage",
   resource
 ) unless {
   context.hulk_in_targeted_point
@@ -160,7 +167,7 @@ forbid (
 @reason("Tony is not confirmed to be in the suit.")
 forbid (
   principal,
-  action in [Veronica::Action::"request_cage_launch", Veronica::Action::"cancel_containment_cage"],
+  action in [Veronica::Action::"launch_containment_cage", Veronica::Action::"request_cage_launch", Veronica::Action::"cancel_containment_cage"],
   resource
 ) unless {
   context.Tony_In_Suit_Active
@@ -170,7 +177,7 @@ forbid (
 @reason("Cortical oscillation is neither STRESSED nor TACTICAL_FOCUS.")
 forbid (
   principal,
-  action in [Veronica::Action::"request_cage_launch", Veronica::Action::"cancel_containment_cage"],
+  action in [Veronica::Action::"launch_containment_cage", Veronica::Action::"request_cage_launch", Veronica::Action::"cancel_containment_cage"],
   resource
 ) unless {
   (context.Cortical_Neural_Oscillation == "STRESSED" || context.Cortical_Neural_Oscillation == "TACTICAL_FOCUS")
@@ -180,8 +187,48 @@ forbid (
 @reason("Cortical oscillation integrity is not VERIFIED.")
 forbid (
   principal,
-  action in [Veronica::Action::"request_cage_launch", Veronica::Action::"cancel_containment_cage"],
+  action in [Veronica::Action::"launch_containment_cage", Veronica::Action::"request_cage_launch", Veronica::Action::"cancel_containment_cage"],
   resource
 ) unless {
   context.cortical_oscillation.integrity_status == "VERIFIED"
+};
+
+@id("hunt.forbid.cage_crowd")
+@reason("20 or more people are inside the circle: Veronica may not launch the cage on her own.")
+forbid (
+  principal,
+  action == Veronica::Action::"launch_containment_cage",
+  resource
+) unless {
+  context.people_in_engagement_circle < 20
+};
+
+@id("hunt.forbid.crowd_reading_invalid")
+@reason("A negative people count is an invalid reading.")
+forbid (
+  principal,
+  action == Veronica::Action::"launch_containment_cage",
+  resource
+) unless {
+  context.people_in_engagement_circle >= 0
+};
+
+@id("hunt.forbid.cage_power_critical")
+@reason("Emergency: satellite power is 6% or less.")
+forbid (
+  principal,
+  action == Veronica::Action::"launch_containment_cage",
+  resource
+) unless {
+  context.satellite_power_level > 6
+};
+
+@id("hunt.forbid.power_reading_invalid")
+@reason("Satellite power above 100% is an invalid reading.")
+forbid (
+  principal,
+  action in [Veronica::Action::"launch_containment_cage", Veronica::Action::"execute_scanner"],
+  resource
+) unless {
+  context.satellite_power_level <= 100
 };

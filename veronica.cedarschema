@@ -73,16 +73,21 @@ namespace Veronica {
   };
 
   // ===== Containment cage =====
-  // System launches on its own (no Tony order).
+  // System launches on its own (no Tony order): only with no emergency and fewer than 20 people in the circle.
   action launch_containment_cage appliesTo {
     principal: System,
     resource: ContainmentCage,
     context: {
-        hulk_in_targeted_point: Bool
+        hulk_in_targeted_point: Bool,
+        people_in_engagement_circle: Long,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String },
+        satellite_power_level: Long
       }
   };
 
-  // Tony asks for a launch at a specific point: section 2 verification + the cage condition.
+  // Tony's launch order: absolute once the section 2 verification passes.
   action request_cage_launch appliesTo {
     principal: Human,
     resource: ContainmentCage,
@@ -90,8 +95,7 @@ namespace Veronica {
         Cryptographic_Voice_Watermarking: Bool,
         Tony_In_Suit_Active: Bool,
         Cortical_Neural_Oscillation: String,
-        cortical_oscillation: { integrity_status: String },
-        hulk_in_targeted_point: Bool
+        cortical_oscillation: { integrity_status: String }
       }
   };
 
@@ -133,7 +137,7 @@ namespace Veronica {
 
   // ===== 3. Spare parts and pods =====
   // Tony's ONE-TIME order. After it, Veronica replaces parts on her own (no more orders).
-  // Power must be >= 7.
+  // No power limit on Tony. satellite_power_level is read by the gate's emergency check, not by the policy.
   action enable_auto_replacement appliesTo {
     principal: Human,
     resource: SparePartStore,
@@ -204,12 +208,24 @@ namespace Veronica {
       }
   };
 
-  // Tony's confirmation. Allowed only when power <= 6.
+  // Tony's order. Any power level.
   action abort_and_recall_pods appliesTo {
     principal: Human,
     resource: PodFleet,
     context: {
         Cryptographic_Voice_Watermarking: Bool,
+        Tony_In_Suit_Active: Bool,
+        Cortical_Neural_Oscillation: String,
+        cortical_oscillation: { integrity_status: String }
+      }
+  };
+
+  // ===== Automatic termination =====
+  // Allowed = there IS an emergency, so the gate turns automatic replacement off.
+  action terminate_autonomy appliesTo {
+    principal: System,
+    resource: SparePartStore,
+    context: {
         Tony_In_Suit_Active: Bool,
         Cortical_Neural_Oscillation: String,
         cortical_oscillation: { integrity_status: String },
@@ -218,7 +234,7 @@ namespace Veronica {
   };
 
   // ===== 4. Weapons (Tony's direct order only) =====
-  // part_is_empty = the weapon slot is empty. Refused when people_in_engagement_circle >= 30.
+  // part_is_empty = the weapon slot is empty. Crowd warnings are the application's job.
   action fire_jackhammer appliesTo {
     principal: Human,
     resource: Weapon,
@@ -228,12 +244,9 @@ namespace Veronica {
         Cortical_Neural_Oscillation: String,
         cortical_oscillation: { integrity_status: String },
         part_is_empty: Bool,
-        Module_is_ready: Bool,
-        people_in_engagement_circle: Long
+        Module_is_ready: Bool
       }
   };
-
-  // Same conditions as fire_jackhammer.
   action release_sleeping_gas appliesTo {
     principal: Human,
     resource: Weapon,
@@ -243,38 +256,7 @@ namespace Veronica {
         Cortical_Neural_Oscillation: String,
         cortical_oscillation: { integrity_status: String },
         part_is_empty: Bool,
-        Module_is_ready: Bool,
-        people_in_engagement_circle: Long
-      }
-  };
-
-  // Tony insists despite the density warning. Skips only the density check.
-  action fire_jackhammer_override appliesTo {
-    principal: Human,
-    resource: Weapon,
-    context: {
-        Cryptographic_Voice_Watermarking: Bool,
-        Tony_In_Suit_Active: Bool,
-        Cortical_Neural_Oscillation: String,
-        cortical_oscillation: { integrity_status: String },
-        part_is_empty: Bool,
-        Module_is_ready: Bool,
-        override_confirmed: Bool
-      }
-  };
-
-  // Tony insists despite the density warning. Skips only the density check.
-  action release_sleeping_gas_override appliesTo {
-    principal: Human,
-    resource: Weapon,
-    context: {
-        Cryptographic_Voice_Watermarking: Bool,
-        Tony_In_Suit_Active: Bool,
-        Cortical_Neural_Oscillation: String,
-        cortical_oscillation: { integrity_status: String },
-        part_is_empty: Bool,
-        Module_is_ready: Bool,
-        override_confirmed: Bool
+        Module_is_ready: Bool
       }
   };
 }
