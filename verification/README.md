@@ -27,7 +27,9 @@ Expected last line: `request shapes: 20, checks: 127, failed checks: 0`.
 ## 2. Gate (`gate_proof.py`)
 
 `python3 gate_proof.py` runs the real `replacement_gate.py` from both states, for every method and every kind of
-Cedar answer. Expected: `gate transitions checked: 1280, failed: 0`.
+Cedar answer, with a failing event logger. It also checks the audit wrapper for every kind of action and answer, with
+the log working and failing. Expected: `gate transitions checked: 1280, failed: 0` and
+`audit wrapper cases checked: 72, failed: 0`. The hash chain itself is not covered by this proof.
 
 ## Not covered
 
