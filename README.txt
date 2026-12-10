@@ -30,7 +30,8 @@ veronica-governance/
 │   ├── 01_hunt_tracking_and_containment.cedar
 │   ├── 02_deployment.cedar
 │   └── 03_combat.cedar
-├── replacement_gate.py                       # sets replacement_authorized (see Governance Architecture)
+├── replacement_gate.py                       # keeps Tony's one-time order for automatic replacement
+├── verification/                             # formal verification with cedar-policy-symcc
 └── tests/                                    # spec tests (see Limitations)
 ```
 
@@ -177,6 +178,7 @@ engagement circle was too crowded. Some Cedar tooling reports positional ids (`p
 
 - **Cedar**: schema (`veronica.cedarschema`) and policies (`policies/*.cedar`).
 - **Python 3**: `replacement_gate.py` and the tests. No third-party packages.
+- **Rust, `cedar-policy-symcc` and cvc5**: formal verification in `verification/` (see its README).
 
 To validate with the Cedar CLI, put the policies in one file first, since the CLI takes a single policy file:
 
@@ -199,9 +201,13 @@ python3 tests/test_gate.py
 
 ## Limitations
 
-- **The tests do not use the real Cedar engine.** They use a small evaluator written for the subset of Cedar these
-  policies use, checked against an independent Python version of the spec (about 1,700 scenarios, plus deliberate
-  mistakes that the tests must catch). Run `cedar validate` and Cedar's own evaluation before relying on the policies.
+- **The Python tests do not use the real Cedar engine.** They use a small evaluator written for the subset of Cedar
+  these policies use, checked against an independent Python version of the spec (about 2,800 scenarios, plus
+  deliberate mistakes that the tests must catch).
+- **The formal verification does use the real Cedar** (`cedar-policy` 4.15.0 parser and validator, and
+  `cedar-policy-symcc` 0.9.1 with cvc5 1.3.1). It shows the 44 policies are equivalent to an independent
+  restatement of the spec for every possible context. It does not cover `replacement_gate.py`, it trusts the
+  facts passed in the context, and the spec was written by the same author as the policies.
 - **`replacement_gate.py` is not connected to Cedar yet.** It expects an `authorize(...)` function that calls your
   Cedar setup; the expected signature is at the top of the file.
 - **Some rules were filled in where the original spec was silent:** automatic replacement having no time limit and
@@ -209,8 +215,8 @@ python3 tests/test_gate.py
   as his other orders plus `hulk_in_targeted_point`; Tony being able to disable automatic replacement at any
   power level; pods being recalled only by Tony, at 6% power or less; weapons not being tied
   to the 7% power limit; `gamma_spectral_signature` above 1.0 being refused as an invalid reading.
-- **`decimal` support depends on your Cedar version.** If your tools reject the bare `decimal` type, use
-  `__cedar::decimal` in the schema.
+- **`decimal` support depends on your Cedar version.** The bare `decimal` type works with `cedar-policy` 4.15.0;
+  if an older tool rejects it, use `__cedar::decimal` in the schema.
 - **Attribute names keep their original casing** (`Tony_In_Suit_Active`, `Module_is_ready`, ...). Cedar is case-sensitive.
 - **No audit log or history.** Cedar decides one request at a time; recording decisions is the application's job.
 
@@ -224,8 +230,4 @@ here is fictional and written for learning policy-as-code.
 
 Cedar is an open-source policy language by Amazon Web Services.
 
-Upcoming versions could potentially adopt dogwood  language
-
-Dogwood is an open-source, history-aware policy language by Amazon Web Services (AWS).
-
-Author: <!-- add your name or GitHub handle -->
+Author: <!-- AdamAshour -->
